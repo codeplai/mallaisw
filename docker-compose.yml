@@ -1,0 +1,16 @@
+services:
+  malla:
+    build: .
+    image: malla-isoftesan:latest
+    container_name: malla-isoftesan
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    # Para producción detrás de un reverse proxy (Traefik / nginx-proxy)
+    # que maneje TLS para malla.isoftesan.dev, descomenta las labels:
+    # labels:
+    #   - "traefik.enable=true"
+    #   - "traefik.http.routers.malla.rule=Host(`malla.isoftesan.dev`)"
+    #   - "traefik.http.routers.malla.entrypoints=websecure"
+    #   - "traefik.http.routers.malla.tls.certresolver=letsencrypt"
+    #   - "traefik.http.services.malla.loadbalancer.server.port=80"

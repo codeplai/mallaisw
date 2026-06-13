@@ -4,13 +4,17 @@ services:
     image: malla-isoftesan:latest
     container_name: malla-isoftesan
     restart: unless-stopped
+    networks:
+      - edge
+    # Publicar 8080 es opcional (solo para probar local). Traefik enruta por la red interna.
     ports:
       - "8080:80"
-    # Para producción detrás de un reverse proxy (Traefik / nginx-proxy)
-    # que maneje TLS para malla.isoftesan.dev, descomenta las labels:
-    # labels:
-    #   - "traefik.enable=true"
-    #   - "traefik.http.routers.malla.rule=Host(`malla.isoftesan.dev`)"
-    #   - "traefik.http.routers.malla.entrypoints=websecure"
-    #   - "traefik.http.routers.malla.tls.certresolver=letsencrypt"
-    #   - "traefik.http.services.malla.loadbalancer.server.port=80"
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.malla.rule=Host(`malla.isoftesan.dev`)"
+      - "traefik.http.routers.malla.tls.certresolver=cf"
+      - "traefik.http.services.malla.loadbalancer.server.port=80"
+
+networks:
+  edge:
+    external: true

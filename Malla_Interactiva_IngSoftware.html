@@ -101,6 +101,30 @@
   header.top .logo-badge img{height:42px;display:block;}
   header.top .brand .txt h1{margin:0;}
   @media(max-width:640px){header.top .logo-badge img{height:32px;}header.top h1{font-size:18px;}}
+
+  /* ---------- Responsive móvil ---------- */
+  @media(max-width:760px){
+    header.top{padding:16px 16px;}
+    header.top h1{font-size:17px;}
+    header.top p{font-size:12px;}
+    .toolbar{padding:10px 14px;gap:8px;}
+    .legend{gap:8px;font-size:12px;}
+    .legend .item{padding:3px 6px;}
+    .hint{display:none;}
+    .btn{padding:6px 10px;}
+    .footer{padding:12px 16px;}
+    .stage{-webkit-overflow-scrolling:touch;}
+    .node{padding:9px 12px;}
+    .node .nm{font-size:13.5px;}
+    .node .meta{font-size:11px;}
+    /* Cabeceras de ciclo como separadores de sección apilados */
+    #graph.mob .cyclehead{
+      text-align:left;background:#eef2f7;border:1px solid var(--line);
+      border-radius:8px;padding:7px 12px;color:var(--ink);font-size:13px;
+      display:flex;flex-direction:column;justify-content:center;
+    }
+    #graph.mob .cyclehead small{margin-top:1px;color:var(--muted);}
+  }
 </style>
 </head>
 <body>
@@ -244,6 +268,9 @@ const CYCLE_CR={0:0,1:19,2:22,3:23,4:22,5:20,6:22,7:21,8:18,9:18,10:15};
 
 // ---------- LAYOUT ----------
 const COL_W=210, COL_GAP=70, NODE_H=58, NODE_GAP=14, TOP=70, PAD_L=24;
+// --- layout móvil (apilado en una columna) ---
+const M_PAD=12, M_NODE_H=72, M_NODE_GAP=10, M_HEAD_H=52, M_CYCLE_GAP=20;
+const mq=window.matchMedia("(max-width:760px)");
 const byId=Object.fromEntries(COURSES.map(c=>[c.id,c]));
 // descendientes (quién depende de cada curso)
 COURSES.forEach(c=>c.unlocks=[]);
@@ -252,49 +279,40 @@ COURSES.forEach(c=>c.req.forEach(r=>{ if(byId[r]) byId[r].unlocks.push(c.id); })
 const cycles=[...new Set(COURSES.map(c=>c.c))].sort((a,b)=>a-b);
 const pos={}; // id -> {x,y,w,h}
 const graph=document.getElementById("graph");
+const stage=document.querySelector(".stage");
 const svg=document.getElementById("edges");
 
 let maxRows=0;
-cycles.forEach((cy,ci)=>{
+cycles.forEach((cy)=>{
   const list=COURSES.filter(c=>c.c===cy);
   maxRows=Math.max(maxRows,list.length);
 });
 const colX=cy=>PAD_L + cycles.indexOf(cy)*(COL_W+COL_GAP);
 
-// cabeceras de ciclo
+// cabeceras de ciclo (creadas una vez; se reposicionan en applyLayout)
+const headEls={};
 cycles.forEach(cy=>{
-  const x=colX(cy);
   const h=document.createElement("div");
   h.className="cyclehead";
-  h.style.left=x+"px";h.style.top="18px";h.style.width=COL_W+"px";
   const label = cy===0? "Ciclo 0" : "Ciclo "+cy;
   h.innerHTML = label + "<small>"+(CYCLE_CR[cy])+" créditos</small>";
   graph.appendChild(h);
+  headEls[cy]=h;
 });
 
-// nodos
+// nodos (creados una vez; se reposicionan en applyLayout)
+const nodeElById={};
 cycles.forEach(cy=>{
-  const list=COURSES.filter(c=>c.c===cy);
-  const x=colX(cy);
-  list.forEach((c,i)=>{
-    const y=TOP + i*(NODE_H+NODE_GAP);
+  COURSES.filter(c=>c.c===cy).forEach((c)=>{
     const el=document.createElement("div");
     el.className="node "+c.t;
-    el.style.left=x+"px";el.style.top=y+"px";el.style.width=COL_W+"px";el.style.height=NODE_H+"px";
     el.dataset.id=c.id;
     el.innerHTML='<div class="nm">'+c.n+'</div><div class="meta"><span>'+TYPE_NAMES[c.t]+'</span><span class="cr">'+(c.cr%1?c.cr:c.cr)+' cr</span></div>';
     el.addEventListener("click",e=>{e.stopPropagation();select(c.id);});
     graph.appendChild(el);
-    pos[c.id]={x,y,w:COL_W,h:NODE_H};
+    nodeElById[c.id]=el;
   });
 });
-
-const totalW=PAD_L*2 + cycles.length*COL_W + (cycles.length-1)*COL_GAP;
-const totalH=TOP + maxRows*(NODE_H+NODE_GAP) + 30;
-graph.style.width=totalW+"px";
-graph.style.height=totalH+"px";
-svg.setAttribute("width",totalW);
-svg.setAttribute("height",totalH);
 
 // defs flecha
 const NS="http://www.w3.org/2000/svg";
@@ -311,13 +329,12 @@ function edgePath(from,to){
   return `M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}`;
 }
 
-// dibujar todas las aristas (base)
+// aristas (creadas una vez; el trazo se calcula en applyLayout)
 const baseEdges=[];
 COURSES.forEach(c=>{
   c.req.forEach(r=>{
-    if(!pos[r]||!pos[c.id])return;
+    if(!byId[r]||!byId[c.id])return;
     const p=document.createElementNS(NS,"path");
-    p.setAttribute("d",edgePath(r,c.id));
     p.setAttribute("fill","none");
     p.setAttribute("stroke","#cbd5e1");
     p.setAttribute("stroke-width","1.5");
@@ -327,6 +344,65 @@ COURSES.forEach(c=>{
     baseEdges.push(p);
   });
 });
+
+function drawEdges(){
+  baseEdges.forEach(p=>p.setAttribute("d",edgePath(p.dataset.from,p.dataset.to)));
+}
+
+// ---------- LAYOUT RESPONSIVO ----------
+function applyLayout(){
+  const mobile=mq.matches;
+  graph.classList.toggle("mob",mobile);
+  if(mobile){
+    // Columna única apilada por ciclo; se ocultan las aristas (las flechas
+    // no tienen sentido cuando las tarjetas se apilan). La info de
+    // prerrequisitos/desbloqueos sigue disponible en el panel de detalle.
+    svg.style.display="none";
+    const w=stage.clientWidth||graph.clientWidth||360;
+    const nodeW=w-M_PAD*2;
+    let y=12;
+    cycles.forEach(cy=>{
+      const h=headEls[cy];
+      h.style.left=M_PAD+"px";h.style.top=y+"px";h.style.width=nodeW+"px";h.style.height="";
+      y+=M_HEAD_H;
+      COURSES.filter(c=>c.c===cy).forEach(c=>{
+        const el=nodeElById[c.id];
+        el.style.left=M_PAD+"px";el.style.top=y+"px";el.style.width=nodeW+"px";el.style.height=M_NODE_H+"px";
+        pos[c.id]={x:M_PAD,y,w:nodeW,h:M_NODE_H};
+        y+=M_NODE_H+M_NODE_GAP;
+      });
+      y+=M_CYCLE_GAP;
+    });
+    graph.style.width="100%";
+    graph.style.height=(y+20)+"px";
+  } else {
+    // Diseño original: una columna por ciclo, con aristas.
+    svg.style.display="";
+    cycles.forEach(cy=>{
+      const x=colX(cy);
+      const h=headEls[cy];
+      h.style.left=x+"px";h.style.top="18px";h.style.width=COL_W+"px";h.style.height="";
+      COURSES.filter(c=>c.c===cy).forEach((c,i)=>{
+        const yv=TOP+i*(NODE_H+NODE_GAP);
+        const el=nodeElById[c.id];
+        el.style.left=x+"px";el.style.top=yv+"px";el.style.width=COL_W+"px";el.style.height=NODE_H+"px";
+        pos[c.id]={x,y:yv,w:COL_W,h:NODE_H};
+      });
+    });
+    const totalW=PAD_L*2 + cycles.length*COL_W + (cycles.length-1)*COL_GAP;
+    const totalH=TOP + maxRows*(NODE_H+NODE_GAP) + 30;
+    graph.style.width=totalW+"px";
+    graph.style.height=totalH+"px";
+    svg.setAttribute("width",totalW);
+    svg.setAttribute("height",totalH);
+    drawEdges();
+  }
+}
+
+applyLayout();
+let _resizeT;
+window.addEventListener("resize",()=>{clearTimeout(_resizeT);_resizeT=setTimeout(applyLayout,150);});
+if(mq.addEventListener) mq.addEventListener("change",applyLayout);
 
 // ---------- INTERACCIÓN ----------
 function ancestors(id,set){set=set||new Set();byId[id].req.forEach(r=>{if(byId[r]&&!set.has(r)){set.add(r);ancestors(r,set);}});return set;}
